@@ -1,0 +1,47 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.4.1"
+
+      - name: Fix Mac keychain command
+        run: |
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/security
+          sudo chmod +x /usr/local/bin/security
+
+      - name: Unzip project if needed
+        run: |
+          if [ -z "$(find . -name settings.gradle.kts)" ]; then
+            for z in $(find . -maxdepth 2 -name '*.zip'); do
+              unzip -q -o "$z" -d unzipped
+            done
+          fi
+
+      - name: Find project folder
+        run: |
+          DIR=$(dirname "$(find . -name settings.gradle.kts | head -1)")
+          echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ToolNest-APK
+          path: "**/build/outputs/apk/debug/*.apk"
